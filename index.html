@@ -80,6 +80,30 @@
   .summary div{font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}
   .summary div:last-child{border:0}
   .summary b{color:var(--brand2)}
+
+  /* 순위 보기 */
+  .rankBtn{display:block;width:100%;margin:14px 0 0;padding:12px;border-radius:10px;
+    border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:14px;
+    font-weight:700;cursor:pointer}
+  .rankBtn:hover{border-color:var(--brand)}
+  .ranking{display:none}
+  .ranking.show{display:block}
+  .rank-cat{margin-bottom:24px}
+  .rank-cat h3{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:6px}
+  .rank-cat .n{font-size:12px;color:var(--sub);font-weight:400}
+  .rank-item{display:flex;align-items:center;gap:10px;background:var(--card);
+    border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+  .rank-item.top1{border-color:var(--gold)}
+  .rank-item .medal{width:26px;text-align:center;font-size:15px;font-weight:800;color:var(--sub)}
+  .rank-item.top1 .medal{color:var(--gold)}
+  .rank-item .info{flex:1;min-width:0}
+  .rank-item .info .nm{font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rank-item .barwrap2{height:6px;background:#0d0f14;border-radius:6px;overflow:hidden;margin-top:6px}
+  .rank-item .bar2{height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:6px;transition:width .5s}
+  .rank-item .pct{font-size:12.5px;color:var(--sub);min-width:64px;text-align:right}
+  .rank-empty{color:var(--sub);font-size:13px;text-align:center;padding:20px 0}
+  .closeRankBtn{display:block;width:100%;margin-top:6px;padding:14px;border-radius:12px;border:0;
+    background:var(--card2);color:var(--txt);font-size:15px;font-weight:800;cursor:pointer;border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -90,6 +114,8 @@
   </header>
 
   <div class="banner" id="cfgBanner">⚠️ Supabase 설정(URL·Key)이 아직 입력되지 않았습니다. 코드 상단 두 줄을 채워주세요.</div>
+
+  <button class="rankBtn" id="rankBtn">🏆 실시간 순위 보기</button>
 
   <!-- 진행 표시 -->
   <div class="steps" id="stepsNav"></div>
@@ -110,6 +136,13 @@
     <h2>투표 완료!</h2>
     <p>참여해주셔서 감사합니다.</p>
     <div class="summary" id="summary"></div>
+    <button class="rankBtn" id="rankBtnDone">🏆 실시간 순위 보기</button>
+  </div>
+
+  <!-- 순위 보기 화면 -->
+  <div class="ranking" id="rankingPanel">
+    <div id="rankingBody"></div>
+    <button class="closeRankBtn" id="closeRankBtn">← 돌아가기</button>
   </div>
 </div>
 
@@ -280,6 +313,7 @@ async function refreshTally(){
     const bar=document.querySelector(`[data-bar="${key}"]`);
     if(bar) bar.style.width=(t?(c/t*100):0)+"%";
   });
+  if(document.getElementById("rankingPanel").classList.contains("show")) renderRanking();
 }
 if(sb){
   refreshTally();
@@ -287,6 +321,79 @@ if(sb){
     .on("postgres_changes",{event:"*",schema:"public",table:"votes"},refreshTally)
     .subscribe();
 }
+
+/* ========= 7) 순위 보기 ========= */
+const rankingPanel=document.getElementById("rankingPanel");
+const rankingBody=document.getElementById("rankingBody");
+const MEDALS=["🥇","🥈","🥉"];
+let prevView=null; // 순위 화면 열기 전 상태 기억 ("vote" | "done")
+
+async function renderRanking(){
+  if(!sb){ rankingBody.innerHTML='<div class="rank-empty">Supabase 설정이 필요합니다.</div>'; return; }
+  const {data,error}=await sb.from("votes").select("category,product_name");
+  if(error){ rankingBody.innerHTML='<div class="rank-empty">순위를 불러오지 못했습니다: '+error.message+'</div>'; return; }
+
+  const counts={};
+  data.forEach(r=>{ const k=r.category+"|"+r.product_name; counts[k]=(counts[k]||0)+1; });
+
+  rankingBody.innerHTML = CATEGORIES.map(cat=>{
+    const rows=cat.options.map(o=>({
+      name:o.name, count: counts[cat.key+"|"+o.name]||0
+    })).sort((a,b)=>b.count-a.count);
+    const total=rows.reduce((s,r)=>s+r.count,0);
+
+    const itemsHtml = total===0
+      ? '<div class="rank-empty">아직 투표가 없습니다.</div>'
+      : rows.map((r,i)=>{
+          const pct = total ? Math.round(r.count/total*100) : 0;
+          return `<div class="rank-item ${i===0 && r.count>0 ? 'top1':''}">
+            <div class="medal">${MEDALS[i]||(i+1)}</div>
+            <div class="info">
+              <div class="nm">${r.name}</div>
+              <div class="barwrap2"><div class="bar2" style="width:${pct}%"></div></div>
+            </div>
+            <div class="pct">${r.count}표 (${pct}%)</div>
+          </div>`;
+        }).join("");
+
+    return `<div class="rank-cat">
+      <h3>${cat.emoji} ${cat.title} <span class="n">· 총 ${total}표</span></h3>
+      ${itemsHtml}
+    </div>`;
+  }).join("");
+}
+
+function showRanking(fromView){
+  prevView = fromView;
+  document.getElementById("stepsNav").style.display="none";
+  document.querySelector(".progressbar").style.display="none";
+  stage.style.display="none";
+  document.getElementById("nav").style.display="none";
+  msg.style.display="none";
+  document.getElementById("doneScreen").classList.remove("show");
+  rankBtn.style.display="none";
+  rankingPanel.classList.add("show");
+  renderRanking();
+}
+
+function hideRanking(){
+  rankingPanel.classList.remove("show");
+  if(prevView==="done"){
+    document.getElementById("doneScreen").classList.add("show");
+  }else{
+    document.getElementById("stepsNav").style.display="flex";
+    document.querySelector(".progressbar").style.display="block";
+    stage.style.display="block";
+    document.getElementById("nav").style.display="flex";
+    msg.style.display="block";
+    rankBtn.style.display="block";
+    render();
+  }
+}
+
+document.getElementById("rankBtn").addEventListener("click",()=>showRanking("vote"));
+document.getElementById("rankBtnDone").addEventListener("click",()=>showRanking("done"));
+document.getElementById("closeRankBtn").addEventListener("click",hideRanking);
 </script>
 </body>
 </html>
