@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>신제품 네이밍 공모전 투표</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#0f1115; --card:#1a1d24; --card2:#20242d; --line:#2c313c;
+    --txt:#eef1f6; --sub:#9aa3b2; --brand:#4f8cff; --brand2:#38d39f;
+    --gold:#ffcc4d; --shadow:0 8px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(180deg,#0f1115,#141821);color:var(--txt);
+    font-family:'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;line-height:1.5}
+  .wrap{max-width:640px;margin:0 auto;padding:22px 16px 40px}
+  header{text-align:center;margin-bottom:6px}
+  header h1{font-size:23px;margin:0 0 4px}
+  header p{color:var(--sub);margin:0;font-size:13px}
+  .live{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--brand2)}
+  .live .dot{width:8px;height:8px;border-radius:50%;background:var(--brand2);animation:pulse 1.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+  /* 진행 표시 */
+  .steps{display:flex;gap:8px;justify-content:center;margin:18px 0 10px}
+  .steps .s{flex:1;max-width:120px;text-align:center;font-size:12px;color:var(--sub)}
+  .steps .s .num{width:26px;height:26px;line-height:26px;border-radius:50%;margin:0 auto 4px;
+    background:var(--card2);border:1px solid var(--line);color:var(--sub);font-weight:700}
+  .steps .s.active .num{background:var(--brand);border-color:var(--brand);color:#04121d}
+  .steps .s.done .num{background:var(--brand2);border-color:var(--brand2);color:#04121d}
+  .steps .s.active{color:var(--txt)}
+  .progressbar{height:6px;background:#0d0f14;border-radius:6px;overflow:hidden;margin-bottom:14px}
+  .progressbar>i{display:block;height:100%;width:33%;background:linear-gradient(90deg,var(--brand),var(--brand2));transition:width .35s}
+
+  .banner{background:#2a1e12;border:1px solid #5a4423;color:var(--gold);
+    padding:10px 14px;border-radius:10px;font-size:13px;margin:12px 0;display:none}
+
+  .namebox{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px}
+  .namebox label{font-size:13px;color:var(--sub);display:block;margin-bottom:8px}
+  .namebox input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);
+    background:var(--card2);color:var(--txt);font-size:16px;outline:none}
+  .namebox input:focus{border-color:var(--brand)}
+
+  .panel{display:none}
+  .panel.show{display:block;animation:fade .25s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .cat-h{font-size:19px;margin:4px 0 12px;display:flex;align-items:center;gap:8px}
+  .cat-h .tag{font-size:12px;color:var(--sub);font-weight:400}
+
+  .opt{background:var(--card);border:2px solid var(--line);border-radius:12px;
+    padding:12px 15px;margin:9px 0;cursor:pointer;transition:.15s;position:relative}
+  .opt:hover{border-color:#3a465c}
+  .opt.sel{border-color:var(--brand);background:linear-gradient(180deg,#1f2a44,#1a1d24)}
+  .opt .name{font-size:16px;font-weight:700;padding-right:26px}
+  .opt .pt{font-size:12.5px;color:var(--sub);margin-top:3px}
+  .opt .barwrap{margin-top:9px;height:7px;background:#0d0f14;border-radius:6px;overflow:hidden}
+  .opt .bar{height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:6px;transition:width .5s}
+  .opt .cnt{font-size:11.5px;color:var(--sub);margin-top:5px;text-align:right}
+  .opt .check{position:absolute;right:12px;top:12px;width:20px;height:20px;border-radius:50%;
+    border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;color:#04121d}
+  .opt.sel .check{background:var(--brand);border-color:var(--brand)}
+  .opt.sel .check::after{content:"✓"}
+
+  .nav{display:flex;gap:10px;margin-top:20px}
+  .btn{flex:1;padding:15px;border:0;border-radius:12px;font-size:16px;font-weight:800;cursor:pointer}
+  .btn.prev{background:var(--card2);color:var(--txt);border:1px solid var(--line);flex:0 0 90px}
+  .btn.next{background:linear-gradient(90deg,var(--brand),var(--brand2));color:#04121d}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .msg{text-align:center;margin-top:14px;font-size:14px;min-height:20px}
+  .msg.ok{color:var(--brand2)} .msg.err{color:#ff6b6b}
+
+  /* 완료 화면 */
+  .done-screen{display:none;text-align:center;padding:40px 10px}
+  .done-screen.show{display:block}
+  .done-screen .big{font-size:44px}
+  .done-screen h2{margin:10px 0 6px}
+  .done-screen p{color:var(--sub);margin:0}
+  .summary{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:18px;text-align:left}
+  .summary div{font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}
+  .summary div:last-child{border:0}
+  .summary b{color:var(--brand2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🥟 신제품 네이밍 공모전 투표</h1>
+    <p>카테고리별 1개씩 · <span class="live"><span class="dot"></span>실시간 집계</span></p>
+  </header>
+
+  <div class="banner" id="cfgBanner">⚠️ Supabase 설정(URL·Key)이 아직 입력되지 않았습니다. 코드 상단 두 줄을 채워주세요.</div>
+
+  <!-- 진행 표시 -->
+  <div class="steps" id="stepsNav"></div>
+  <div class="progressbar"><i id="progFill"></i></div>
+
+  <!-- 이름 (1단계에서만 보이도록 패널 안에 배치) -->
+  <div id="stage"></div>
+
+  <div class="nav" id="nav">
+    <button class="btn prev" id="prevBtn" style="display:none">이전</button>
+    <button class="btn next" id="nextBtn">다음</button>
+  </div>
+  <div class="msg" id="msg"></div>
+
+  <!-- 완료 화면 -->
+  <div class="done-screen" id="doneScreen">
+    <div class="big">🎉</div>
+    <h2>투표 완료!</h2>
+    <p>참여해주셔서 감사합니다.</p>
+    <div class="summary" id="summary"></div>
+  </div>
+</div>
+
+<script>
+/* ========= 1) Supabase 설정: 여기 두 줄만 채우세요 ========= */
+const SUPABASE_URL  = "YOUR_SUPABASE_URL";       // 예: https://xxxx.supabase.co
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+/* ========================================================= */
+
+/* ========= 2) 투표 항목 (검정 마크 제외본) ========= */
+const CATEGORIES = [
+  { key:"shrimp", title:"새우 물만두", emoji:"🦐", options:[
+    {name:"큼직새우 물만두",      pt:"원재료 양 + 슬라이스 새우 형태 연상"},
+    {name:"꽉찬 새우 왕물만두",   pt:"만두피 속이 가득 찬 푸짐한 이미지"},
+    {name:"새우통통 왕물만두",    pt:"통통한 새우 식감 강조"},
+    {name:"한입가득 새우물만두",  pt:"한입에 느껴지는 푸짐함 강조"},
+    {name:"쉬림프바오물만두",     pt:"2배 사이즈를 '바오(포동포동)'에 비유, 이국적·프리미엄"},
+    {name:"꽉찬 새우 물만두",     pt:"속이 꽉 찬 이미지"},
+    {name:"통통쉬림프만두",       pt:"통통함 + 새우를 고급스럽게 표현"},
+    {name:"새우통살 점보 만두",   pt:"2배 사이즈에 큰 새우 만두 강조"},
+    {name:"쉬림프 플럼프 만두",   pt:"현대적이고 고급스러운 느낌"},
+    {name:"하와이 쉬림프 만두",   pt:"이국적 휴양지 감성으로 친근·트렌디하게 강조"},
+  ]},
+  { key:"chicken", title:"닭가슴살 물만두", emoji:"🐔", options:[
+    {name:"치킨팝 만두",            pt:"팝콘 연상, 간편함 강조"},
+    {name:"치킨팡팡 만두",          pt:"치킨과의 어우러짐 강조"},
+    {name:"바삭촉촉 치킨 만두",     pt:"튀겨 먹을 때의 식감 반전 강조"},
+    {name:"라이트닭 물만두",        pt:"가벼운 이미지 강조"},
+    {name:"단백닭 물만두",          pt:"고단백 이미지 강조"},
+    {name:"맛있닭가슴살 물만두",    pt:"맛 강조형 네이밍"},
+    {name:"닭가슴살 팝콘만두",      pt:"팝콘 형태 연상"},
+    {name:"핏(Fit)치킨물만두",      pt:"Fit 키워드로 체중 관리 니즈 공략, 맛있는 식단 인상"},
+    {name:"부담제로 닭가슴살 퐁당만두", pt:"'부담제로' 칼로리 죄책감 해소 + '퐁당' 촉촉한 식감"},
+  ]},
+  { key:"kimchi", title:"김치교자 (비건)", emoji:"🌶️", options:[
+    {name:"제로미트 핫 김치교자",     pt:"고기 무첨가 + 매운맛을 경쾌하게 표현"},
+    {name:"화끈(비건)김치교자만두",   pt:"매운맛 직접 표현"},
+    {name:"매콤(비건)김치교자만두",   pt:"매운맛 직접 표현"},
+    {name:"칼칼(비건)김치교자만두",   pt:"얼큰한 매운맛 표현"},
+    {name:"불(비건)김치교자만두",     pt:"강렬한 매운맛 표현"},
+    {name:"김치맵교만두",             pt:"100% 비건 + 매운맛을 중독성 있게 축약"},
+    {name:"김치辛만두",               pt:"한자 '辛' 사용, 신라면 포지셔닝 편승 바이럴·전단 협업 기대"},
+    {name:"이츠비건 김치교자",        pt:"'It's Vegan'으로 비건 정체성 직접 어필"},
+    {name:"비건화(火)교자",           pt:"비건 + 불맛/매운맛 강한 인상"},
+  ]},
+];
+
+/* ========= 3) Supabase 연결 ========= */
+let sb=null;
+const configured = SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length>20;
+if(!configured){ document.getElementById("cfgBanner").style.display="block"; }
+else{ sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); }
+
+/* ========= 4) 렌더링 (단계형) ========= */
+const selected={};                 // {categoryKey: productName}
+let step=0;                          // 0,1,2
+const stage=document.getElementById("stage");
+const stepsNav=document.getElementById("stepsNav");
+const progFill=document.getElementById("progFill");
+const prevBtn=document.getElementById("prevBtn");
+const nextBtn=document.getElementById("nextBtn");
+const msg=document.getElementById("msg");
+
+// 상단 스텝 인디케이터
+CATEGORIES.forEach((c,i)=>{
+  const s=document.createElement("div"); s.className="s"; s.id="stepdot"+i;
+  s.innerHTML=`<div class="num">${i+1}</div>${c.title.replace(/ \(.*\)/,'')}`;
+  stepsNav.appendChild(s);
+});
+
+// 각 카테고리 패널 생성
+CATEGORIES.forEach((cat,i)=>{
+  const p=document.createElement("div"); p.className="panel"; p.id="panel"+i;
+  let inner="";
+  if(i===0){
+    inner+=`<div class="namebox"><label>이름 (중복 투표 방지용 · 실명 또는 사번)</label>
+      <input id="voterName" type="text" placeholder="예: 김혜린 / 12345" autocomplete="off"></div>`;
+  }
+  inner+=`<div class="cat-h">${cat.emoji} ${cat.title}<span class="tag">1개 선택</span></div>`;
+  p.innerHTML=inner;
+  cat.options.forEach(o=>{
+    const el=document.createElement("div"); el.className="opt";
+    el.dataset.cat=cat.key; el.dataset.name=o.name;
+    el.innerHTML=`<div class="name">${o.name}</div><div class="pt">${o.pt}</div>
+      <div class="barwrap"><div class="bar" data-bar="${cat.key}|${o.name}"></div></div>
+      <div class="cnt" data-cnt="${cat.key}|${o.name}">0표</div><div class="check"></div>`;
+    el.addEventListener("click",()=>{
+      p.querySelectorAll(".opt").forEach(x=>x.classList.remove("sel"));
+      el.classList.add("sel"); selected[cat.key]=o.name; msg.className="msg";
+    });
+    p.appendChild(el);
+  });
+  stage.appendChild(p);
+});
+
+function render(){
+  document.querySelectorAll(".panel").forEach((p,i)=>p.classList.toggle("show",i===step));
+  CATEGORIES.forEach((c,i)=>{
+    const d=document.getElementById("stepdot"+i);
+    d.classList.toggle("active",i===step);
+    d.classList.toggle("done",i<step);
+  });
+  progFill.style.width=((step+1)/CATEGORIES.length*100)+"%";
+  prevBtn.style.display = step===0 ? "none":"block";
+  nextBtn.textContent = step===CATEGORIES.length-1 ? "투표 제출하기":"다음";
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+render();
+
+prevBtn.addEventListener("click",()=>{ if(step>0){step--;render();} });
+nextBtn.addEventListener("click",async()=>{
+  msg.className="msg";
+  // 1단계: 이름 확인
+  if(step===0){
+    const name=document.getElementById("voterName").value.trim();
+    if(!name){ msg.textContent="이름을 입력해주세요."; msg.classList.add("err"); return; }
+  }
+  // 현재 카테고리 선택 확인
+  if(!selected[CATEGORIES[step].key]){
+    msg.textContent="1개를 선택해주세요."; msg.classList.add("err"); return;
+  }
+  if(step<CATEGORIES.length-1){ step++; render(); return; }
+  // 마지막 → 제출
+  await submitVote();
+});
+
+/* ========= 5) 제출 ========= */
+async function submitVote(){
+  const name=document.getElementById("voterName").value.trim();
+  if(!sb){ msg.textContent="Supabase 설정이 필요합니다.(상단 코드 참고)"; msg.classList.add("err"); return; }
+  nextBtn.disabled=true; nextBtn.textContent="제출 중...";
+  const rows=CATEGORIES.map(c=>({voter_name:name,category:c.key,product_name:selected[c.key]}));
+  const {error}=await sb.from("votes").insert(rows);
+  if(error){
+    nextBtn.disabled=false; nextBtn.textContent="투표 제출하기";
+    if(error.code==="23505"||/duplicate/i.test(error.message)){
+      msg.textContent="이미 '"+name+"' 이름으로 투표하셨습니다.";
+    }else{ msg.textContent="오류: "+error.message; }
+    msg.classList.add("err"); return;
+  }
+  showDone(name);
+}
+
+function showDone(name){
+  document.getElementById("stepsNav").style.display="none";
+  document.querySelector(".progressbar").style.display="none";
+  stage.style.display="none";
+  document.getElementById("nav").style.display="none";
+  msg.style.display="none";
+  const sum=document.getElementById("summary");
+  sum.innerHTML=CATEGORIES.map(c=>`<div>${c.emoji} ${c.title.replace(/ \(.*\)/,'')} → <b>${selected[c.key]}</b></div>`).join("");
+  document.getElementById("doneScreen").classList.add("show");
+  refreshTally();
+}
+
+/* ========= 6) 실시간 집계 ========= */
+async function refreshTally(){
+  if(!sb) return;
+  const {data,error}=await sb.from("votes").select("category,product_name");
+  if(error){ console.error(error); return; }
+  const counts={},totals={};
+  data.forEach(r=>{ const k=r.category+"|"+r.product_name;
+    counts[k]=(counts[k]||0)+1; totals[r.category]=(totals[r.category]||0)+1; });
+  document.querySelectorAll("[data-cnt]").forEach(el=>{
+    const key=el.dataset.cnt,cat=key.split("|")[0];
+    const c=counts[key]||0,t=totals[cat]||0;
+    el.textContent=c+"표"+(t?" ("+Math.round(c/t*100)+"%)":"");
+    const bar=document.querySelector(`[data-bar="${key}"]`);
+    if(bar) bar.style.width=(t?(c/t*100):0)+"%";
+  });
+}
+if(sb){
+  refreshTally();
+  sb.channel("votes-live")
+    .on("postgres_changes",{event:"*",schema:"public",table:"votes"},refreshTally)
+    .subscribe();
+}
+</script>
+</body>
+</html>
